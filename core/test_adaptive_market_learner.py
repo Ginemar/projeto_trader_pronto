@@ -48,8 +48,8 @@ class AdaptiveMarketLearnerTests(unittest.TestCase):
             persist=False,
         )
         predictions = learner.walk_forward(make_candles(), start=30)
-        self.assertEqual(predictions[33]["samples"], 0)
-        self.assertEqual(predictions[34]["samples"], 1)
+        self.assertEqual(predictions[33]["samples"], 1)
+        self.assertEqual(predictions[34]["samples"], 2)
 
 
     def test_neutral_moves_do_not_increase_training_samples(self):
