@@ -325,7 +325,7 @@ class Cerebro:
             return
 
         # 3. Análise Multi-Timeframe
-        candles = self.obter_candles(ativo, mt5.TIMEFRAME_M1, 100)
+        candles = self.obter_candles(ativo, mt5.TIMEFRAME_M1, 101)
         candles_m5 = self.obter_candles(ativo, mt5.TIMEFRAME_M5, 100)
         candles_m15 = self.obter_candles(ativo, mt5.TIMEFRAME_M15, 100)
 
@@ -334,8 +334,11 @@ class Cerebro:
                 Status.ia_diz(f"⚠️ [{ativo}] Aguardando dados do MT5 (Market Watch)...")
             return
 
+        # O último candle ainda está em formação; cérebro e backtest usam
+        # a mesma janela de 100 candles fechados para aprender e parametrizar risco.
+        candles_fechados = candles.iloc[:-1].copy() if len(candles) > 1 else candles.copy()
         vies_macro = self.macro.obter_vies_macro(ativo)
-        regime_nome = self.regime_ia.detectar_regime(candles)
+        regime_nome = self.regime_ia.detectar_regime(candles_fechados)
         regime_config = self.regime_ia.obter_config_por_regime(regime_nome)
 
         # O regime permanece como contexto/telemetria; não é veto obrigatório
@@ -351,9 +354,7 @@ class Cerebro:
         execution_mode = str(getattr(account_info, "trade_mode", "unknown")) if account_info else "unknown"
         current_ai_config = self.carregar_config().get("aprendizado_ia", {})
         self.adaptive_learner.auto_enabled = bool(current_ai_config.get("operar_automaticamente", False))
-        # O último candle do MT5 ainda está em formação. Nunca o usamos para
-        # rotular previsões nem para treinar, evitando aprendizado com candle aberto.
-        candles_fechados = candles.iloc[:-1].copy() if len(candles) > 1 else candles.copy()
+        # Nunca rotula previsões nem treina com candle ainda aberto.
         learned = self.adaptive_learner.evaluate(
             candles_fechados, ativo, execution_mode=execution_mode
         )
@@ -516,7 +517,7 @@ class Cerebro:
                 "magic_number": self.magic_number
             })
 
-            atr = self.regime.calcular_atr(candles)
+            atr = self.regime.calcular_atr(candles_fechados)
             escala = self.risk_manager.obter_escala_banca()
 
             # --- CÁLCULO DE SL/TP POR TIPO DE ATIVO ---
