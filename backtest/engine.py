@@ -144,8 +144,9 @@ class BacktestEngine:
         return self.resultados
 
     def _simular_trade_futuro(self, df, index_entrada, direcao, sl_pts, tp_pts):
-        preco_entrada = df['close'].iloc[index_entrada]
-        custo = self._custo_execucao_pontos(df, index_entrada)
+        entry_index = index_entrada + 1
+        preco_entrada = df['open'].iloc[entry_index]
+        custo = self._custo_execucao_pontos(df, entry_index)
 
         if direcao == "COMPRA":
             sl = preco_entrada - sl_pts
@@ -177,7 +178,8 @@ class BacktestEngine:
         return (2.0 * slippage) + spread + (commission / point_value)
 
     def _simular_trade_futuro_forex(self, df, index_entrada, direcao, sl_preco_delta, tp_preco_delta):
-        preco_entrada = df['close'].iloc[index_entrada]
+        entry_index = index_entrada + 1
+        preco_entrada = df['open'].iloc[entry_index]
         point = mt5.symbol_info(self.ativo).point
 
         if direcao == "COMPRA":
