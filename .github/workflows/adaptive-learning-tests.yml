@@ -1,0 +1,30 @@
+name: Adaptive learning tests
+
+on:
+  pull_request:
+    paths:
+      - "core/adaptive_market_learner.py"
+      - "core/database.py"
+      - "core/test_*.py"
+      - "core/cerebro.py"
+      - "core/backtest_manager.py"
+      - "configuracoes.json"
+  push:
+    branches:
+      - main
+      - grb-ai-predictive-engine
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test dependencies
+        run: python -m pip install --upgrade pip numpy pandas
+      - name: Run adaptive learner tests
+        run: python -m unittest core.test_adaptive_market_learner core.test_database_learning
