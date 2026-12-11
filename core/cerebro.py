@@ -375,6 +375,8 @@ class Cerebro:
             "sinal": direcao,
             "amostras_aprendidas": learned.get("samples", 0),
             "aprendizado_pronto": learned.get("ready", False),
+            "execucao_automatica": self.adaptive_learner.auto_enabled,
+            "modelo": learned.get("model_version", "v1"),
             "horizonte_velas": learned.get("horizon", 5),
             "metricas_aprendizado": learned.get("metrics", {}),
             "ultima_atualizacao": datetime.now().strftime("%H:%M:%S")
