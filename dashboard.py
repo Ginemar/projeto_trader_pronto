@@ -139,6 +139,16 @@ def home():
 
     metricas = calcular_metricas(df)
 
+    # Telemetria do novo núcleo adaptativo do WIN.
+    ia_win = estado.get("ia_ativos", {}).get("WIN", {})
+    prob_alta = float(ia_win.get("prob_alta", 50.0))
+    prob_baixa = float(ia_win.get("prob_baixa", 50.0))
+    amostras_ia = int(ia_win.get("amostras_aprendidas", 0))
+    modelo_pronto = bool(ia_win.get("aprendizado_pronto", False))
+    metricas_ia = ia_win.get("metricas_aprendizado", {})
+    execucao_automatica = bool(config.get("aprendizado_ia", {}).get("operar_automaticamente", False))
+    estado_ia = "MODELO COM AMOSTRAS" if modelo_pronto else "EM APRENDIZAGEM"
+
     # Botões de Controle de Ativos
     controles_html = ""
     for nome, dados in config.get("ativos_disponiveis", {}).items():
@@ -168,6 +178,9 @@ def home():
             body {{ background: var(--bg); color: white; font-family: 'Segoe UI', sans-serif; padding: 30px; line-height: 1.6; }}
             .header {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }}
             .card-stats {{ background: var(--card); padding: 25px; border-radius: 15px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; border-bottom: 4px solid var(--accent); box-shadow: 0 10px 25px rgba(0,0,0,0.3); margin-bottom: 30px; }}
+            .ai-card {{ background: var(--card); padding: 22px; border-radius: 15px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 18px; border-bottom: 4px solid #8b5cf6; box-shadow: 0 10px 25px rgba(0,0,0,0.3); margin: -10px 0 30px; }}
+            .ai-card .stat-item h2 {{ font-size: 1.45rem; }}
+            @media (max-width: 900px) {{ .ai-card {{ grid-template-columns: repeat(2, 1fr); }} }}
             .stat-item p {{ color: #94a3b8; font-size: 0.8rem; text-transform: uppercase; margin-bottom: 5px; letter-spacing: 1px; }}
             .stat-item h2 {{ font-size: 1.8rem; }}
 
@@ -215,6 +228,18 @@ def home():
             <div class="stat-item"><p>Resultado Hoje</p><h2 style="color:{'var(--success)' if metricas.get('lucro_total', 0) >= 0 else 'var(--danger)'}">R$ {metricas.get("lucro_total", 0)}</h2></div>
             <div class="stat-item"><p>Win Rate</p><h2>{metricas.get("winrate", 0)}%</h2></div>
             <div class="stat-item"><p>Saldo/Equity</p><h2 style="color:var(--accent)">R$ {estado.get("equity", 0):,.2f}</h2></div>
+        </div>
+
+        <div class="ai-card">
+            <div class="stat-item"><p>Probabilidade de alta</p><h2 style="color:var(--success)">{prob_alta:.1f}%</h2></div>
+            <div class="stat-item"><p>Probabilidade de baixa</p><h2 style="color:var(--danger)">{prob_baixa:.1f}%</h2></div>
+            <div class="stat-item"><p>Amostras aprendidas</p><h2>{amostras_ia}</h2></div>
+            <div class="stat-item"><p>Estado do modelo</p><h2 style="font-size:1rem;color:var(--accent)">{estado_ia}</h2></div>
+            <div class="stat-item"><p>Execução automática</p><h2 style="font-size:1rem;color:{'var(--success)' if execucao_automatica else 'var(--danger)'}">{'HABILITADA' if execucao_automatica else 'DESLIGADA'}</h2></div>
+            <div class="stat-item"><p>Direção atual</p><h2>{ia_win.get('sinal', 'NEUTRO')}</h2></div>
+            <div class="stat-item"><p>Brier score</p><h2>{metricas_ia.get('brier_score', '—')}</h2></div>
+            <div class="stat-item"><p>Precisão direcional</p><h2>{(float(metricas_ia.get('directional_accuracy', 0)) * 100):.1f}%</h2></div>
+            <div class="stat-item"><p>Horizonte</p><h2>{ia_win.get('horizonte_velas', 5)} velas</h2></div>
         </div>
 
         <form class="filter-bar" method="GET">
