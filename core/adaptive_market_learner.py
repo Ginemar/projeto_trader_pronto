@@ -29,6 +29,7 @@ class AdaptiveMarketLearner:
         self.learning_rate = float(self.config.get("taxa_aprendizado", 0.025))
         self.l2 = float(self.config.get("regularizacao_l2", 0.0005))
         self.threshold = min(0.95, max(0.51, float(self.config.get("probabilidade_minima", 0.60))))
+        self.min_move_points = max(0.0, float(self.config.get("movimento_minimo_pontos", 10.0)))
         self.auto_enabled = bool(self.config.get("operar_automaticamente", False))
         self.weights = np.zeros(FEATURE_COUNT, dtype=float)
         self.bias = 0.0
@@ -154,7 +155,11 @@ class AdaptiveMarketLearner:
             reference = float(item["reference_close"])
             if not math.isfinite(future) or not math.isfinite(reference) or reference == 0:
                 continue
-            label = int(future > reference)
+            movement = future - reference
+            if abs(movement) < self.min_move_points:
+                self.repository.resolver_previsao_mercado(item["id"], future, None, None, None)
+                continue
+            label = int(movement > 0)
             features = np.asarray(json.loads(item["features_json"]), dtype=float)
             if features.shape != (FEATURE_COUNT,) or not np.all(np.isfinite(features)):
                 continue
@@ -220,6 +225,7 @@ class AdaptiveMarketLearner:
             old_index = i - self.horizon
             if old_index in pending:
                 old_features, old_close, old_probability = pending.pop(old_index)
-                label = int(float(df.iloc[i]["close"]) > old_close)
-                self._update(old_features, label)
+                movement = float(df.iloc[i]["close"]) - old_close
+                if abs(movement) >= self.min_move_points:
+                    self._update(old_features, int(movement > 0))
         return predictions
