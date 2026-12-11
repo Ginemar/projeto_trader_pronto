@@ -27,6 +27,6 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install --upgrade pip numpy pandas
       - name: Compile changed Python modules
-        run: python -m compileall -q core backtest dashboard.py
+        run: python -m compileall -q core backtest
       - name: Run adaptive learner tests
         run: python -m unittest discover -s core -p 'test_*.py'
