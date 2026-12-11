@@ -1,0 +1,46 @@
+{
+    "ativos_disponiveis": {
+        "WIN": {"habilitado": true, "tipo": "AUTO_WIN"},
+        "EURUSD": {"habilitado": false, "tipo": "FOREX"}
+    },
+    "magic_number": 999111,
+    "sistema_decisao": {
+        "threshold_confianca": 0.62,
+        "max_trades_dia_por_ativo": 10,
+        "pesos_agentes": {
+            "ia": 0.45,
+            "macro": 0.15,
+            "contexto": 0.40
+        }
+    },
+    "gestao_risco": {
+        "usar_saldo_manual": true,
+        "saldo_manual": 2000.0,
+        "capital_por_contrato": 2000.0,
+        "meta_diaria_pct": 5.0,
+        "max_drawdown_diario_pct": 15.0,
+        "bloquear_conta_real": false,
+        "max_losses_seguidos": 2
+    },
+    "parametros_ativos": {
+        "WIN": {
+            "sl_atr_mult": 4.0,
+            "tp_atr_mult": 50.0,
+            "min_sl": 300,
+            "max_lote": 10.0,
+            "be_gatilho": 150,
+            "be_offset": 10,
+            "trail_inicio": 400,
+            "trail_dist": 300
+        },
+        "FOREX": {
+            "sl_pips": 15,
+            "tp_pips": 45,
+            "max_spread_pips": 2.0,
+            "max_lote": 0.1,
+            "trail_inicio_pips": 15,
+            "trail_dist_pips": 10
+        }
+    },
+    "catalisador_inicial": 0.95
+}

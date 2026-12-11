@@ -1,0 +1,10 @@
+MetaTrader5
+pandas
+numpy
+scikit-learn
+joblib
+keras
+flask
+xgboost
+lightgbm
+pytz

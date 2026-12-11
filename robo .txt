@@ -1,0 +1,58 @@
+trader_ai/
+│
+├── main.py
+├── requirements.txt
+│
+├── core/
+│   ├── cerebro.py
+│   ├── orquestrador.py
+│   ├── executor_inteligente.py
+│   ├── microestrutura.py
+│   ├── liquidez.py
+│   ├── confluencia.py
+│   └── regime_mercado.py
+│
+├── database/
+│   └── banco.py
+│
+├── machine_learning/
+│   ├── classificador.py
+│   ├── engenharia_features.py
+│   ├── treinamento.py
+│   ├── previsao.py
+│   ├── aprendizado.py
+│   └── modelos/
+│       └── modelo_ia.pkl
+│
+├── deep_learning/
+│   ├── dataset.py
+│   ├── modelo_lstm.py
+│   ├── treinamento_lstm.py
+│   └── previsao_lstm.py
+│
+├── reinforcement_learning/
+│   ├── ambiente.py
+│   ├── agente.py
+│   └── treino.py
+│
+├── backtest/
+│   └── monte_carlo.py
+│
+├── self_evolution/
+│   ├── memoria_estrategica.py
+│   ├── analisador_performance.py
+│   ├── ajuste_pesos.py
+│   └── evolutor.py
+│
+├── meta_ia/
+│   ├── gerador_estrategias.py
+│   ├── backtest_engine.py
+│   ├── avaliador_estrategias.py
+│   └── evolucao_estrategias.py
+│
+└── trading_core/
+    ├── gestor_capital.py
+    ├── portfolio_estrategias.py
+    ├── seletor_dinamico.py
+    ├── avaliador_global.py
+    └── core_inteligente.py

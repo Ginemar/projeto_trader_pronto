@@ -1,0 +1,48 @@
+{
+    "ativos_disponiveis": {
+        "EURUSD": {
+            "habilitado": true,
+            "tipo": "FOREX"
+        },
+        "WIN": {
+            "habilitado": false,
+            "tipo": "AUTO_WIN"
+        }
+    },
+    "timeframe": "M1",
+    "risco_base_pct": 1.0,
+    "volume_padrao": 2.0,
+    "magic_number": 777888,
+
+    "sistema_decisao": {
+        "threshold_confianca": 0.55,
+        "min_consenso": 0.35,
+        "pesos_agentes": {
+            "ia": 0.40,
+            "macro": 0.30,
+            "contexto": 0.30
+        }
+    },
+
+    "gestao_risco": {
+        "max_drawdown_global_usd": 1500.0,
+        "meta_global_usd": 1500.0,
+        "bloquear_ao_atingir_limites": true,
+        "max_losses_seguidos": 3,
+        "horario_stop_financeiro": "22:00"
+    },
+
+    "parametros_ativos": {
+        "EURUSD": {
+            "sl_pips": 15,
+            "tp_pips": 40,
+            "max_spread_pips": 2.0,
+            "max_lote": 2.0,
+            "trail_inicio_pips": 15,
+            "trail_dist_pips": 10,
+            "break_even_inicio_pips": 10,
+            "break_even_offset_pips": 2
+        }
+    },
+    "catalisador_inicial": 0.90
+}

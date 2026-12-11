@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "293155998803",
+    "project_id": "trader-ia-d66bb",
+    "storage_bucket": "trader-ia-d66bb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:293155998803:android:929e2360ad0544e4674aa6",
+        "android_client_info": {
+          "package_name": "com.trader.ia"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDgM9ySBeKeFc2M9Y0Ggk0V0WsRCDEFL0c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
