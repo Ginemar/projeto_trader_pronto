@@ -348,12 +348,13 @@ class Cerebro:
         # Ensemble antigo continua disponível para comparação/telemetria, mas
         # não determina mais a entrada nem precisa concordar com regime/indicadores.
         ia_res = self.ia_modelo.predizer(candles)
-        account_info = mt5.account_info()
-        # O modo da conta é salvo apenas para auditoria. Não muda features,
-        # pesos, probabilidades, limites ou direção da decisão.
-        execution_mode = str(getattr(account_info, "trade_mode", "unknown")) if account_info else "unknown"
+        # O aplicativo não consulta nem classifica a conta MT5 (real/demo).
+        # A mesma inteligência e os mesmos critérios são usados em qualquer conta.
+        # "mt5" identifica somente a origem da execução, sem revelar o tipo de conta.
+        execution_mode = "mt5"
         current_ai_config = self.carregar_config().get("aprendizado_ia", {})
         self.adaptive_learner.auto_enabled = bool(current_ai_config.get("operar_automaticamente", False))
+        prob_minima = self.adaptive_learner.threshold * 100.0
         # Nunca rotula previsões nem treina com candle ainda aberto.
         learned = self.adaptive_learner.evaluate(
             candles_fechados, ativo, execution_mode=execution_mode
