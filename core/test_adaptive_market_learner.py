@@ -44,12 +44,24 @@ class AdaptiveMarketLearnerTests(unittest.TestCase):
 
     def test_labels_are_used_only_after_configured_horizon(self):
         learner = AdaptiveMarketLearner(
-            config={"horizonte_velas": 3, "min_amostras": 20},
+            config={"horizonte_velas": 3, "min_amostras": 20, "movimento_minimo_pontos": 0},
             persist=False,
         )
         predictions = learner.walk_forward(make_candles(), start=30)
         self.assertEqual(predictions[33]["samples"], 0)
         self.assertEqual(predictions[34]["samples"], 1)
+
+
+    def test_neutral_moves_do_not_increase_training_samples(self):
+        candles = make_candles()
+        learner = AdaptiveMarketLearner(
+            config={"horizonte_velas": 3, "min_amostras": 20,
+                    "movimento_minimo_pontos": 100000},
+            persist=False,
+        )
+        predictions = learner.walk_forward(candles, start=30)
+        self.assertEqual(learner.samples, 0)
+        self.assertTrue(all(item["direction"] == "NEUTRO" for item in predictions.values()))
 
     def test_direction_has_neutral_zone(self):
         learner = AdaptiveMarketLearner(
