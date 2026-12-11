@@ -85,6 +85,9 @@ class Cerebro:
         self.trailing = TrailingStop()
         self.break_even = BreakEven()
         self.database = Database()
+        self.adaptive_learner = AdaptiveMarketLearner(
+            self.database, self.config.get("aprendizado_ia", {})
+        )
         self.macro = MacroAnalisador()
 
         Status.mostrar("SISTEMA INICIALIZADO - PRONTO PARA OPERAR")
@@ -343,15 +346,19 @@ class Cerebro:
         # não determina mais a entrada nem precisa concordar com regime/indicadores.
         ia_res = self.ia_modelo.predizer(candles)
         account_info = mt5.account_info()
+        # O modo da conta é salvo apenas para auditoria. Não muda features,
+        # pesos, probabilidades, limites ou direção da decisão.
         execution_mode = str(getattr(account_info, "trade_mode", "unknown")) if account_info else "unknown"
-        learned = self.adaptive_learner.evaluate(candles, ativo, execution_mode=execution_mode)
+        current_ai_config = self.carregar_config().get("aprendizado_ia", {})
+        self.adaptive_learner.auto_enabled = bool(current_ai_config.get("operar_automaticamente", False))
+        # O último candle do MT5 ainda está em formação. Nunca o usamos para
+        # rotular previsões nem para treinar, evitando aprendizado com candle aberto.
+        candles_fechados = candles.iloc[:-1].copy() if len(candles) > 1 else candles.copy()
+        learned = self.adaptive_learner.evaluate(
+            candles_fechados, ativo, execution_mode=execution_mode
+        )
         prob = round(max(learned.get("prob_up", 0.5), learned.get("prob_down", 0.5)) * 100.0, 2)
         direcao = learned.get("direction", "NEUTRO")
-        # O controle pode ser alterado no arquivo de configuração, mas é igual
-        # para conta demo e real. Padrão seguro: somente observar/aprender.
-        self.adaptive_learner.auto_enabled = bool(
-            self.carregar_config().get("aprendizado_ia", {}).get("operar_automaticamente", False)
-        )
 
         # Atualiza estado para o Dashboard (Termômetros individuais por ativo)
         # Identifica o prefixo do ativo para salvar no dicionário de estados
@@ -362,7 +369,13 @@ class Cerebro:
 
         estado["ia_ativos"][prefixo] = {
             "prob": prob,
+            "prob_alta": round(learned.get("prob_up", 0.5) * 100.0, 2),
+            "prob_baixa": round(learned.get("prob_down", 0.5) * 100.0, 2),
             "sinal": direcao,
+            "amostras_aprendidas": learned.get("samples", 0),
+            "aprendizado_pronto": learned.get("ready", False),
+            "horizonte_velas": learned.get("horizon", 5),
+            "metricas_aprendizado": learned.get("metrics", {}),
             "ultima_atualizacao": datetime.now().strftime("%H:%M:%S")
         }
 
