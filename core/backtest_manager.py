@@ -145,6 +145,10 @@ class BacktestManager:
                 minimum_target,
                 round(stop_points * (multiplier_tp / multiplier_sl))
             )
+            be_trigger = float(p_ativo.get("be_gatilho", 150 if prefixo == "WIN" else 50))
+            be_offset = float(p_ativo.get("be_offset", 30 if prefixo == "WIN" else 10))
+            trail_start = float(p_ativo.get("trail_inicio", 400 if prefixo == "WIN" else 15))
+            trail_distance = float(p_ativo.get("trail_dist", 300 if prefixo == "WIN" else 10))
 
             capital_per_contract = max(1.0, float(risk_config.get("capital_por_contrato", 2000.0)))
             volume = min(
@@ -173,17 +177,35 @@ class BacktestManager:
                 candle_low = float(df.iloc[j]["low"])
                 if direction == "COMPRA":
                     if candle_low <= stop_price:
-                        gross_points, exit_index = -stop_points, j
+                        gross_points, exit_index = stop_price - entry_price, j
                         break
                     if candle_high >= target_price:
                         gross_points, exit_index = target_points, j
                         break
+
+                    favorable_points = candle_high - entry_price
+                    if favorable_points >= be_trigger:
+                        stop_price = max(stop_price, entry_price + be_offset)
+                    if favorable_points >= trail_start:
+                        stop_price = max(stop_price, candle_high - trail_distance)
+                    if candle_low <= stop_price:
+                        gross_points, exit_index = stop_price - entry_price, j
+                        break
                 else:
                     if candle_high >= stop_price:
-                        gross_points, exit_index = -stop_points, j
+                        gross_points, exit_index = entry_price - stop_price, j
                         break
                     if candle_low <= target_price:
                         gross_points, exit_index = target_points, j
+                        break
+
+                    favorable_points = entry_price - candle_low
+                    if favorable_points >= be_trigger:
+                        stop_price = min(stop_price, entry_price - be_offset)
+                    if favorable_points >= trail_start:
+                        stop_price = min(stop_price, candle_low + trail_distance)
+                    if candle_high >= stop_price:
+                        gross_points, exit_index = entry_price - stop_price, j
                         break
 
             if exit_index is None:
