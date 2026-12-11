@@ -7,7 +7,6 @@ from domain.interfaces.analysis import IMarketRegimeService, ILiquidityService
 from domain.interfaces.ml_model import IMLModel
 from domain.interfaces.repository import IRepository
 from application.services.decision_service import DecisionService
-from application.services.adaptive_market_learner import AdaptiveMarketLearner
 from application.services.position_manager import PositionManagerService
 from application.services.sentinel_agent import SentinelAgent
 from application.services.catalyst_agent import CatalystAgent
@@ -33,8 +32,6 @@ class TradingEngine:
         self.liquidity_service = liquidity_service
         self.trading_model = trading_model
         self.decision_service = decision_service
-        # Um único cérebro adaptativo compartilhado: o broker não altera as decisões.
-        self.adaptive_learner = AdaptiveMarketLearner(repository, config.get('aprendizado_ia', {}))
         self.position_manager = position_manager
         self.risk_manager = risk_manager
         self.sentinel = sentinel
@@ -94,20 +91,8 @@ class TradingEngine:
         
         bonus = self.catalyst.get_probability_bonus()
 
-        # O modo de execução é guardado apenas para auditoria. Ele não entra
-        # no vetor de atributos, no treinamento nem na lógica de decisão.
-        execution_mode = getattr(self.broker, "execution_mode", "unknown")
-        learned_prediction = self.adaptive_learner.evaluate(
-            df, symbol, execution_mode=execution_mode
-        )
-        decision = self.decision_service.evaluate_learned_prediction(learned_prediction)
-
-        print(
-            f"[GRB AI] {symbol} | alta={learned_prediction.get('prob_up', 0.5):.1%} "
-            f"| baixa={learned_prediction.get('prob_down', 0.5):.1%} "
-            f"| amostras={learned_prediction.get('samples', 0)} "
-            f"| decisão={decision.get('direction')} "
-            f"| motivo={decision.get('reason')}"
+        decision = self.decision_service.evaluate_entry(
+            ia_res, regime, {"stop_hunt": stop_hunt}, bonus
         )
 
         if not has_position and decision.get("execute"):
