@@ -87,7 +87,7 @@ class AdaptiveMarketLearner:
 
     def _load_state(self) -> None:
         try:
-            raw = self.repository.load_learning_state(MODEL_KEY)
+            raw = self.repository.carregar_estado_aprendizado(MODEL_KEY)
             if not raw:
                 return
             state = json.loads(raw) if isinstance(raw, str) else raw
@@ -108,7 +108,7 @@ class AdaptiveMarketLearner:
             "bias": self.bias,
             "samples": self.samples,
         }
-        self.repository.save_learning_state(MODEL_KEY, json.dumps(state))
+        self.repository.salvar_estado_aprendizado(MODEL_KEY, json.dumps(state))
 
     def _update(self, features: np.ndarray, label: int) -> tuple[float, float]:
         probability = self._sigmoid(float(np.dot(self.weights, features) + self.bias))
@@ -142,7 +142,7 @@ class AdaptiveMarketLearner:
         times = pd.to_datetime(df["time"], errors="coerce")
         closes = pd.to_numeric(df["close"], errors="coerce")
         indexes = {str(t): i for i, t in enumerate(times)}
-        for item in self.repository.get_pending_market_predictions(symbol):
+        for item in self.repository.obter_previsoes_pendentes(symbol):
             key = str(pd.to_datetime(item["candle_time"]))
             idx = indexes.get(key)
             if idx is None:
@@ -163,7 +163,7 @@ class AdaptiveMarketLearner:
             brier = (p - label) ** 2
             log_loss = -(label * math.log(p) + (1 - label) * math.log(1 - p))
             self._update(features, label)
-            self.repository.resolve_market_prediction(item["id"], future, label, brier, log_loss)
+            self.repository.resolver_previsao_mercado(item["id"], future, label, brier, log_loss)
             trained += 1
         if trained:
             self._save_state()
@@ -176,7 +176,7 @@ class AdaptiveMarketLearner:
 
         p_up = self._sigmoid(float(np.dot(self.weights, features) + self.bias))
         candle_time = str(pd.to_datetime(df["time"].iloc[-1]))
-        self.repository.save_market_prediction({
+        self.repository.salvar_previsao_mercado({
             "symbol": symbol, "candle_time": candle_time,
             "horizon": self.horizon, "reference_close": float(closes.iloc[-1]),
             "features_json": json.dumps(features.tolist()),
@@ -185,7 +185,7 @@ class AdaptiveMarketLearner:
         })
         direction = self._direction(p_up)
         ready = self.samples >= self.min_samples
-        metrics = self.repository.get_prediction_metrics(symbol, limit=200)
+        metrics = self.repository.metricas_previsoes(symbol, limit=200)
         return {
             "ready": ready, "prob_up": p_up, "prob_down": 1.0 - p_up,
             "samples": self.samples, "min_samples": self.min_samples,
