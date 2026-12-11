@@ -6,8 +6,6 @@ from core.liquidez import Liquidez
 from core.confluencia import MotorConfluencia
 from core.filtro_horario import FiltroHorario
 from core.indicadores_institucionais import IndicadoresInstitucionais
-from machine_learning.modelo_ia import TradingIA
-from core.orquestrador import OrquestradorGlobal
 from agentes.agente_mercado import AgenteMercado
 from agentes.agente_contexto import AgenteContexto
 from core.adaptive_market_learner import AdaptiveMarketLearner
@@ -19,8 +17,6 @@ class BacktestEngine:
         self.ativo = ativo
         self.regime_analisador = RegimeMercado()
         self.liquidez_analisador = Liquidez()
-        self.orquestrador = OrquestradorGlobal()
-        self.ia = TradingIA()
         self.filtro_horario = FiltroHorario()
         self.indicadores = IndicadoresInstitucionais()
         self.confluencia = MotorConfluencia()
