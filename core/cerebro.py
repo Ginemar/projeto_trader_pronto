@@ -36,6 +36,7 @@ from machine_learning.regime_classifier import RegimeClassifier
 from meta_ia.evolucao_estrategias import EvolucaoEstrategias
 from core.agente_noticias import AgenteNoticias
 from core.time_stop_ia import TimeStopIA
+from core.adaptive_market_learner import AdaptiveMarketLearner
 
 class Cerebro:
     def __init__(self):
@@ -334,14 +335,23 @@ class Cerebro:
         regime_nome = self.regime_ia.detectar_regime(candles)
         regime_config = self.regime_ia.obter_config_por_regime(regime_nome)
 
-        if regime_config.get("bloquear"):
-            Status.ia_diz(f"⚠️ BLOQUEIO: {regime_nome} detectado em {ativo}.")
-            return
+        # O regime permanece como contexto/telemetria; não é veto obrigatório
+        # para a IA descobrir padrões próprios de entrada.
 
         # 4. Indicadores Institucionais e Fluxo
+        # Ensemble antigo continua disponível para comparação/telemetria, mas
+        # não determina mais a entrada nem precisa concordar com regime/indicadores.
         ia_res = self.ia_modelo.predizer(candles)
-        prob = ia_res.get('prob', 0)
-        direcao = ia_res.get('voto_final', 'NEUTRO')
+        account_info = mt5.account_info()
+        execution_mode = str(getattr(account_info, "trade_mode", "unknown")) if account_info else "unknown"
+        learned = self.adaptive_learner.evaluate(candles, ativo, execution_mode=execution_mode)
+        prob = round(max(learned.get("prob_up", 0.5), learned.get("prob_down", 0.5)) * 100.0, 2)
+        direcao = learned.get("direction", "NEUTRO")
+        # O controle pode ser alterado no arquivo de configuração, mas é igual
+        # para conta demo e real. Padrão seguro: somente observar/aprender.
+        self.adaptive_learner.auto_enabled = bool(
+            self.carregar_config().get("aprendizado_ia", {}).get("operar_automaticamente", False)
+        )
 
         # Atualiza estado para o Dashboard (Termômetros individuais por ativo)
         # Identifica o prefixo do ativo para salvar no dicionário de estados
@@ -401,6 +411,19 @@ class Cerebro:
             preco_agora, vwap, imbalance, ativo, candles_m5, candles_m15, dados_noticias=dados_noticias
         )
 
+        # Os agentes legados seguem alimentando telemetria e gestão de posição,
+        # mas a direção de ENTRADA vem exclusivamente do aprendizado observado.
+        decisao = dict(decisao)
+        decisao.update({
+            "executar": bool(learned.get("execute", False) and permitido_res.get("permitido", False)),
+            "direcao": learned.get("direction", "NEUTRO"),
+            "score": round(max(learned.get("prob_up", 0.5), learned.get("prob_down", 0.5)), 4),
+            "prob": prob,
+            "setup": "GRB_ADAPTIVE_" + str(learned.get("model_version", "v1")),
+            "supervisor_motivo": learned.get("reason", "Sem vantagem estatística."),
+            "aprendizado": learned,
+        })
+
         # --- NOVO: PAINEL DE INTELIGÊNCIA (CONSOLE REPORT) ---
         score = decisao.get("score", 0)
         direcao_final = decisao.get("direcao", "NEUTRO")
@@ -454,15 +477,12 @@ class Cerebro:
         elif time.time() - info_ultimo < self.cooldown:
             return
 
-        prob_minima = 40 if regime_nome == "NORMAL" else 45 # Filtro base da IA
-
-        # --- GATILHO DE EXECUÇÃO (Prioridade ao Score se a IA estiver neutra) ---
-        deve_atirar = False
-        if decisao["executar"]:
-            if prob >= prob_minima:
-                deve_atirar = True
-            elif score >= 0.75: # Se o Score dos agentes for muito alto, ignora a dúvida da IA
-                deve_atirar = True
+        # A decisão estatística já foi tomada pelo mesmo núcleo adaptativo.
+        # Nenhum score externo pode forçar uma entrada contra o aprendizado.
+        deve_atirar = bool(
+            decisao.get("executar", False)
+            and decisao.get("direcao") in ("COMPRA", "VENDA")
+        )
 
         if deve_atirar:
             # --- IDENTIFICAÇÃO DO TIPO DE ATIVO PARA PARÂMETROS ---
