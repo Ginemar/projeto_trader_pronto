@@ -11,6 +11,7 @@ from machine_learning.modelo_ia import TradingIA
 from core.orquestrador import OrquestradorGlobal
 from core.ativos import ContratoManager
 from machine_learning.regime_classifier import RegimeClassifier
+from core.adaptive_market_learner import AdaptiveMarketLearner
 from core.regime_mercado import RegimeMercado
 
 class BacktestManager:
@@ -69,10 +70,13 @@ class BacktestManager:
         # Parâmetros do Ativo
         p_ativo = config.get("parametros_ativos", {}).get(prefixo, {})
 
-        # OTIMIZAÇÃO: Predição em Lote para toda a série de uma vez
-        print(f"Calculando predições IA para {total_steps} candles...")
-        batch_res = self.ia.predizer_lote(df)
-        print("Predições concluídas.")
+        # Mesmo algoritmo e limite probabilístico do cérebro principal.
+        # O histórico é percorrido em ordem: nenhum candle futuro é usado na previsão.
+        learner = AdaptiveMarketLearner(repository=None,
+            config=config.get("aprendizado_ia", {}), persist=False)
+        print("Executando validação walk-forward do aprendizado adaptativo...")
+        adaptive_predictions = learner.walk_forward(df, start=100)
+        print("Validação walk-forward concluída.")
 
         i = 100
         while i < total_steps - 120:
@@ -80,28 +84,29 @@ class BacktestManager:
 
             self.progress = int((i / total_steps) * 100)
 
-            # Pega predição do lote
-            if i in batch_res.index:
-                p_info = batch_res.loc[i]
-                voto_idx = int(p_info['voto'])
-                voto_str = "COMPRA" if voto_idx == 1 else ("VENDA" if voto_idx == 2 else "NEUTRO")
-                prob_base = p_info['prob']
-                res_ia = {"prob": prob_base, "voto_final": voto_str, "threshold": 0.45}
-            else:
-                res_ia = {"prob": 0, "voto_final": "NEUTRO", "threshold": 0.60}
+            # A previsão é calculada apenas com candles disponíveis até i.
+            p_info = adaptive_predictions.get(i, {
+                "prob_up": 0.5, "prob_down": 0.5,
+                "direction": "NEUTRO", "ready": False, "samples": 0
+            })
+            voto_str = p_info["direction"]
+            prob_base = round(max(p_info["prob_up"], p_info["prob_down"]) * 100.0, 2)
+            res_ia = {"prob": prob_base, "voto_final": voto_str}
+            decisao = {
+                "executar": bool(p_info["ready"] and voto_str in ("COMPRA", "VENDA")),
+                "direcao": voto_str,
+                "score": max(p_info["prob_up"], p_info["prob_down"]),
+            }
 
-            self.current_prob = res_ia['prob']
+            self.current_prob = prob_base
             self.current_date = df.iloc[i]['time'].strftime('%d/%m %H:%M')
 
             janela = df.iloc[i-100:i]
             regime_nome = self.regime_ia.detectar_regime(janela)
             regime_config = self.regime_ia.obter_config_por_regime(regime_nome)
 
-            decisao = self.orquestrador.orquestrar_agentes(
-                res_ia, {"candles": janela, "regime": regime_nome}, {},
-                {"regime": regime_nome, "config": regime_config},
-                {}, {"permitido": True}, "NEUTRO", 0, df.iloc[i]['close'], ativo=ativo
-            )
+            # A entrada não depende de consenso com regime, macro ou indicadores.
+            # O regime continua sendo usado somente para dimensionar saídas/risco.
 
             # DEBUG BACKTEST
             if res_ia['prob'] > 40 and i % 60 == 0:
@@ -120,6 +125,12 @@ class BacktestManager:
                 tp_pts = round(sl_pts * (mult_tp / mult_sl))
 
                 resultado_pontos = 0
+                custos = config.get("aprendizado_ia", {}).get("custos_simulacao", {})
+                slippage = max(0.0, float(custos.get("slippage_pontos", 5.0)))
+                commission = max(0.0, float(custos.get("corretagem_por_contrato", 0.0)))
+                point_value = max(0.01, float(custos.get("valor_por_ponto", 0.20)))
+                spread_points = max(0.0, float(df.iloc[i].get("spread", 0.0))) if "spread" in df.columns else 0.0
+                round_trip_cost_points = (2.0 * slippage) + spread_points + (commission / point_value)
 
                 # Simulação da movimentação do preço
                 for j in range(i+1, min(i+240, total_steps)): # Aumentado tempo de permanência
@@ -140,13 +151,14 @@ class BacktestManager:
                 if resultado_pontos == 0: # Expirou tempo
                     resultado_pontos = (df.iloc[min(i+239, total_steps-1)]['close'] - preco_entrada) * (1 if direcao == "COMPRA" else -1)
 
-                saldo += resultado_pontos * 0.20
+                resultado_pontos_liquido = resultado_pontos - round_trip_cost_points
+                saldo += resultado_pontos_liquido * point_value
                 self.results.append({
                     "data": self.current_date,
                     "tipo": direcao,
                     "prob": f"{prob_base}%",
-                    "pnl": round(resultado_pontos, 0),
-                    "resultado": round(resultado_pontos * 0.20, 2),
+                    "pnl": round(resultado_pontos_liquido, 0),
+                    "resultado": round(resultado_pontos_liquido * point_value, 2),
                     "saldo_momento": round(saldo, 2)
                 })
                 self.equity_curve.append(round(saldo, 2))
