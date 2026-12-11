@@ -124,7 +124,7 @@ def index():
                         });
                         document.getElementById('tableBody').innerHTML = html;
                         document.getElementById('totalTrades').innerText = data.results.length;
-                        const pnl = data.results[data.results.length-1].saldo_momento - 1000;
+                        const pnl = data.results[data.results.length-1].saldo_momento - (data.initial_balance || 1000);
                         document.getElementById('finalPnl').innerText = 'R$ ' + pnl.toFixed(2);
                         document.getElementById('finalPnl').className = pnl >= 0 ? 'profit' : 'loss';
                         document.getElementById('winRate').innerText = ((wins/data.results.length)*100).toFixed(1) + '%';
@@ -158,6 +158,7 @@ def get_results():
         "progress": backtest_singleton.progress,
         "results": backtest_singleton.results,
         "equity": backtest_singleton.equity_curve,
+        "initial_balance": backtest_singleton.initial_balance,
         "current_prob": backtest_singleton.current_prob,
         "current_date": backtest_singleton.current_date
     })
