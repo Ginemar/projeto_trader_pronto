@@ -76,6 +76,39 @@ class Database:
             )
         """)
 
+        # Memória de previsões direcionais e estado persistente do mesmo modelo.
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS market_predictions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                symbol TEXT NOT NULL,
+                candle_time TEXT NOT NULL,
+                horizon INTEGER NOT NULL,
+                reference_close REAL NOT NULL,
+                features_json TEXT NOT NULL,
+                probability_up REAL NOT NULL,
+                model_version TEXT NOT NULL,
+                execution_mode TEXT NOT NULL DEFAULT 'unknown',
+                resolved INTEGER NOT NULL DEFAULT 0,
+                future_close REAL,
+                label INTEGER,
+                brier REAL,
+                log_loss REAL,
+                created_at TEXT NOT NULL,
+                UNIQUE(symbol, candle_time, horizon, model_version)
+            )
+        """)
+        self.cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_market_predictions_pending
+            ON market_predictions(symbol, resolved, candle_time)
+        """)
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS learning_state (
+                state_key TEXT PRIMARY KEY,
+                state_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+
         # Migração: Garante que colunas novas e antigas existam
         self.cursor.execute("PRAGMA table_info(operacoes)")
         colunas = [c[1] for c in self.cursor.fetchall()]
@@ -237,7 +270,7 @@ class Database:
                 FROM (
                     SELECT probability_up, label, brier, log_loss
                     FROM market_predictions
-                    WHERE symbol = ? AND resolved = 1
+                    WHERE symbol = ? AND resolved = 1 AND label IS NOT NULL
                     ORDER BY id DESC LIMIT ?
                 )
             """, (symbol, max(1, int(limit))))
