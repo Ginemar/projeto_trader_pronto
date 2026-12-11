@@ -1,8 +1,16 @@
+import importlib.util
 import os
 import tempfile
 import unittest
+from pathlib import Path
 
-from core.database import Database
+_module_spec = importlib.util.spec_from_file_location(
+    "grb_database",
+    Path(__file__).with_name("database.py"),
+)
+_module = importlib.util.module_from_spec(_module_spec)
+_module_spec.loader.exec_module(_module)
+Database = _module.Database
 
 
 class DatabaseLearningMemoryTests(unittest.TestCase):
