@@ -224,9 +224,13 @@ def home():
                             <div class="agent-body">
                                 <div>
                                     <div class="agent-section">
-                                        <h4>IA ENSEMBLE</h4>
-                                        <div class="info-row"><span>Sinal:</span><b class="{{ 'profit' if ia.sinal == 'COMPRA' else ('loss' if ia.sinal == 'VENDA' else '') }}">{{ ia.sinal }}</b></div>
-                                        <div class="info-row"><span>Confiança:</span><span>{{ ia.prob }}%</span></div>
+                                        <h4>IA ADAPTATIVA</h4>
+                                        <div class="info-row"><span>Sinal aprendido:</span><b class="{{ 'profit' if ia.sinal == 'COMPRA' else ('loss' if ia.sinal == 'VENDA' else '') }}">{{ ia.sinal }}</b></div>
+                                        <div class="info-row"><span>Prob. alta:</span><span>{{ ia.get('prob_alta', 50) }}%</span></div>
+                                        <div class="info-row"><span>Prob. baixa:</span><span>{{ ia.get('prob_baixa', 50) }}%</span></div>
+                                        <div class="info-row"><span>Amostras:</span><span>{{ ia.get('amostras_aprendidas', 0) }}</span></div>
+                                        <div class="info-row"><span>Modelo:</span><span>{{ 'PRONTO' if ia.get('aprendizado_pronto', false) else 'APRENDENDO' }}</span></div>
+                                        <div class="info-row"><span>Auto execução:</span><b class="{{ 'profit' if ia.get('execucao_automatica', false) else 'loss' }}">{{ 'LIGADA' if ia.get('execucao_automatica', false) else 'DESLIGADA' }}</b></div>
                                         <div class="gauge-bar"><div class="gauge-fill" style="width: {{ ia.prob }}%; background: {{ 'var(--success)' if ia.sinal == 'COMPRA' else ('var(--danger)' if ia.sinal == 'VENDA' else 'var(--accent)') }}"></div></div>
                                     </div>
                                     <div class="agent-section" style="margin-top:10px;">

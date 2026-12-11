@@ -6,27 +6,34 @@ from core.liquidez import Liquidez
 from core.confluencia import MotorConfluencia
 from core.filtro_horario import FiltroHorario
 from core.indicadores_institucionais import IndicadoresInstitucionais
-from machine_learning.modelo_ia import TradingIA
-from core.orquestrador import OrquestradorGlobal
-from agentes.agente_mercado import AgenteMercado
-from agentes.agente_contexto import AgenteContexto
+from core.adaptive_market_learner import AdaptiveMarketLearner
+import json
+import os
 
 class BacktestEngine:
     def __init__(self, ativo="WIN"):
         self.ativo = ativo
         self.regime_analisador = RegimeMercado()
         self.liquidez_analisador = Liquidez()
-        self.orquestrador = OrquestradorGlobal()
-        self.ia = TradingIA()
         self.filtro_horario = FiltroHorario()
         self.indicadores = IndicadoresInstitucionais()
         self.confluencia = MotorConfluencia()
 
         self.resultados = []
+        try:
+            with open("configuracoes.json", "r", encoding="utf-8") as handle:
+                self.config = json.load(handle)
+        except Exception:
+            self.config = {}
+        self.custos_simulacao = self.config.get("aprendizado_ia", {}).get("custos_simulacao", {})
 
     def executar(self, df):
         # print(f"Iniciando Backtest em {len(df)} candles...")
         self.resultados = []
+
+        learner = AdaptiveMarketLearner(repository=None,
+            config=self.config.get("aprendizado_ia", {}), persist=False)
+        adaptive_predictions = learner.walk_forward(df, start=100)
 
         ultima_execucao = 0
         trades_hoje = 0
@@ -89,44 +96,21 @@ class BacktestEngine:
             if abs(c['close'] - c['open']) > (c['high'] - c['low']) * 0.6:
                 micro_res["status"] = "COMPRA_FORTE" if c['close'] > c['open'] else "VENDA_FORTE"
 
-            # 4. IA
-            ia_res = self.ia.predizer(df_slice)
+            # 4. Núcleo compartilhado de probabilidade direcional.
+            p_info = adaptive_predictions.get(i, {
+                "prob_up": 0.5, "prob_down": 0.5,
+                "direction": "NEUTRO", "ready": False
+            })
             preco_agora = c['close']
-
-            # 5. Orquestração Multi-Agente
-            contexto_completo = {
-                "regime": regime["regime"],
-                "operar_regime": regime["operar"],
-                "stop_hunt": stop_hunt,
-                "fvgs": fvgs,
-                "candles": df_slice.tail(100)
+            ia_res = {
+                "prob": round(max(p_info["prob_up"], p_info["prob_down"]) * 100.0, 2),
+                "voto_final": p_info["direction"]
             }
-
-            # Simula viés macro simples (EMA 200) para o coordenador
-            ema200 = df_slice['close'].ewm(span=200).mean().iloc[-1]
-            vies_macro = "COMPRA" if preco_agora > ema200 else "VENDA"
-
-            # Simulação MTF no Backtest (Pega fatias maiores do mesmo DF)
-            df_m5 = df.iloc[max(0, i-1000) : i+1: 5].copy() # Simplificação M5
-            df_m15 = df.iloc[max(0, i-3000) : i+1: 15].copy() # Simplificação M15
-
-            decisao = self.orquestrador.orquestrar_agentes(
-                ia_res=ia_res,
-                contexto=contexto_completo,
-                liquidez={"stop_hunt": stop_hunt, "fvgs": fvgs},
-                regime=regime,
-                micro=micro_res,
-                risco={"permitido": True},
-                vies_macro=vies_macro,
-                poc=None,
-                preco_atual=preco_agora,
-                vwap=vwap_data,
-                imbalance=imbalance,
-                ativo=self.ativo,
-                df_m5=df_m5,
-                df_m15=df_m15,
-                hora_custom=data_candle
-            )
+            decisao = {
+                "executar": bool(p_info["ready"] and p_info["direction"] in ("COMPRA", "VENDA")),
+                "direcao": p_info["direction"],
+                "score": max(p_info["prob_up"], p_info["prob_down"])
+            }
 
             if decisao['executar']:
                 # Calcula SL e TP Dinâmicos (Ajustado para Forex vs B3)
@@ -157,19 +141,12 @@ class BacktestEngine:
                 ultima_execucao = i
                 trades_hoje += 1
 
-            # Monitoramento de Oportunidades Perdidas (Agente Catalisador)
-            decisao_log = decisao.copy()
-            decisao_log["ia_prob"] = ia_res.get('prob', 0)
-            self.orquestrador.agente_catalisador.monitorar_oportunidades_perdidas(
-                self.ativo, df_slice, False, decisao_log,
-                tempo_agora=data_candle.timestamp(),
-                regime=regime.get("regime", "NORMAL")
-            )
-
         return self.resultados
 
     def _simular_trade_futuro(self, df, index_entrada, direcao, sl_pts, tp_pts):
-        preco_entrada = df['close'].iloc[index_entrada]
+        entry_index = index_entrada + 1
+        preco_entrada = df['open'].iloc[entry_index]
+        custo = self._custo_execucao_pontos(df, entry_index)
 
         if direcao == "COMPRA":
             sl = preco_entrada - sl_pts
@@ -183,18 +160,26 @@ class BacktestEngine:
             low = df['low'].iloc[j]
 
             if direcao == "COMPRA":
-                if low <= sl: return {"lucro": -sl_pts, "resultado": "LOSS", "index": index_entrada}
-                if high >= tp: return {"lucro": tp_pts, "resultado": "WIN", "index": index_entrada}
+                if low <= sl: return {"lucro": -sl_pts - custo, "resultado": "LOSS", "index": index_entrada}
+                if high >= tp: return {"lucro": tp_pts - custo, "resultado": "WIN", "index": index_entrada}
             else:
-                if high >= sl: return {"lucro": -sl_pts, "resultado": "LOSS", "index": index_entrada}
-                if low <= tp: return {"lucro": tp_pts, "resultado": "WIN", "index": index_entrada}
+                if high >= sl: return {"lucro": -sl_pts - custo, "resultado": "LOSS", "index": index_entrada}
+                if low <= tp: return {"lucro": tp_pts - custo, "resultado": "WIN", "index": index_entrada}
 
         preco_fim = df['close'].iloc[min(index_entrada + 119, len(df)-1)]
         lucro = (preco_fim - preco_entrada) if direcao == "COMPRA" else (preco_entrada - preco_fim)
-        return {"lucro": lucro, "resultado": "TIME_EXIT", "index": index_entrada}
+        return {"lucro": lucro - custo, "resultado": "TIME_EXIT", "index": index_entrada}
+
+    def _custo_execucao_pontos(self, df, index_entrada):
+        slippage = max(0.0, float(self.custos_simulacao.get("slippage_pontos", 5.0)))
+        commission = max(0.0, float(self.custos_simulacao.get("corretagem_por_contrato", 0.0)))
+        point_value = max(0.01, float(self.custos_simulacao.get("valor_por_ponto", 0.20)))
+        spread = max(0.0, float(df.iloc[index_entrada].get("spread", 0.0))) if "spread" in df.columns else 0.0
+        return (2.0 * slippage) + spread + (commission / point_value)
 
     def _simular_trade_futuro_forex(self, df, index_entrada, direcao, sl_preco_delta, tp_preco_delta):
-        preco_entrada = df['close'].iloc[index_entrada]
+        entry_index = index_entrada + 1
+        preco_entrada = df['open'].iloc[entry_index]
         point = mt5.symbol_info(self.ativo).point
 
         if direcao == "COMPRA":

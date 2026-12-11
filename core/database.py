@@ -76,6 +76,39 @@ class Database:
             )
         """)
 
+        # Memória de previsões direcionais e estado persistente do mesmo modelo.
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS market_predictions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                symbol TEXT NOT NULL,
+                candle_time TEXT NOT NULL,
+                horizon INTEGER NOT NULL,
+                reference_close REAL NOT NULL,
+                features_json TEXT NOT NULL,
+                probability_up REAL NOT NULL,
+                model_version TEXT NOT NULL,
+                execution_mode TEXT NOT NULL DEFAULT 'unknown',
+                resolved INTEGER NOT NULL DEFAULT 0,
+                future_close REAL,
+                label INTEGER,
+                brier REAL,
+                log_loss REAL,
+                created_at TEXT NOT NULL,
+                UNIQUE(symbol, candle_time, horizon, model_version)
+            )
+        """)
+        self.cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_market_predictions_pending
+            ON market_predictions(symbol, resolved, candle_time)
+        """)
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS learning_state (
+                state_key TEXT PRIMARY KEY,
+                state_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+
         # Migração: Garante que colunas novas e antigas existam
         self.cursor.execute("PRAGMA table_info(operacoes)")
         colunas = [c[1] for c in self.cursor.fetchall()]
@@ -167,6 +200,89 @@ class Database:
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (data, ativo, tipo, score, confianca, motivo_bloqueio, setup, tele_json, conta))
             self.conexao.commit()
+
+
+    def salvar_previsao_mercado(self, data):
+        """Registra uma previsão; o modo de execução é metadado, não feature."""
+        with self.lock:
+            self.cursor.execute("""
+                INSERT OR IGNORE INTO market_predictions
+                (symbol, candle_time, horizon, reference_close, features_json,
+                 probability_up, model_version, execution_mode, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                data["symbol"], data["candle_time"], int(data["horizon"]),
+                float(data["reference_close"]), data["features_json"],
+                float(data["probability_up"]), data["model_version"],
+                str(data.get("execution_mode", "unknown")),
+                datetime.now().isoformat(timespec="seconds")
+            ))
+            self.conexao.commit()
+
+    def obter_previsoes_pendentes(self, symbol):
+        with self.lock:
+            self.cursor.execute("""
+                SELECT id, candle_time, horizon, reference_close, features_json,
+                       probability_up
+                FROM market_predictions
+                WHERE symbol = ? AND resolved = 0
+                ORDER BY candle_time ASC
+            """, (symbol,))
+            columns = [item[0] for item in self.cursor.description]
+            return [dict(zip(columns, row)) for row in self.cursor.fetchall()]
+
+    def resolver_previsao_mercado(self, prediction_id, future_close, label, brier, log_loss):
+        with self.lock:
+            self.cursor.execute("""
+                UPDATE market_predictions
+                SET resolved = 1, future_close = ?, label = ?, brier = ?, log_loss = ?
+                WHERE id = ? AND resolved = 0
+            """, (future_close, int(label) if label is not None else None, brier, log_loss, prediction_id))
+            self.conexao.commit()
+
+    def salvar_estado_aprendizado(self, state_key, state_json):
+        with self.lock:
+            self.cursor.execute("""
+                INSERT INTO learning_state(state_key, state_json, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(state_key) DO UPDATE SET
+                    state_json = excluded.state_json,
+                    updated_at = excluded.updated_at
+            """, (state_key, state_json, datetime.now().isoformat(timespec="seconds")))
+            self.conexao.commit()
+
+    def carregar_estado_aprendizado(self, state_key):
+        with self.lock:
+            self.cursor.execute(
+                "SELECT state_json FROM learning_state WHERE state_key = ?",
+                (state_key,)
+            )
+            row = self.cursor.fetchone()
+            return row[0] if row else None
+
+    def metricas_previsoes(self, symbol, limit=200):
+        with self.lock:
+            self.cursor.execute("""
+                SELECT COUNT(*), AVG(brier), AVG(log_loss),
+                       AVG(CASE WHEN (probability_up >= 0.5 AND label = 1)
+                                 OR (probability_up < 0.5 AND label = 0)
+                                THEN 1.0 ELSE 0.0 END)
+                FROM (
+                    SELECT probability_up, label, brier, log_loss
+                    FROM market_predictions
+                    WHERE symbol = ? AND resolved = 1 AND label IS NOT NULL
+                    ORDER BY id DESC LIMIT ?
+                )
+            """, (symbol, max(1, int(limit))))
+            row = self.cursor.fetchone()
+            if not row or not row[0]:
+                return {}
+            return {
+                "resolved_predictions": int(row[0]),
+                "brier_score": float(row[1]) if row[1] is not None else 0.0,
+                "log_loss": float(row[2]) if row[2] is not None else 0.0,
+                "directional_accuracy": float(row[3]) if row[3] is not None else 0.0,
+            }
 
     def fechar(self):
         self.conexao.close()

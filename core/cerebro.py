@@ -36,6 +36,7 @@ from machine_learning.regime_classifier import RegimeClassifier
 from meta_ia.evolucao_estrategias import EvolucaoEstrategias
 from core.agente_noticias import AgenteNoticias
 from core.time_stop_ia import TimeStopIA
+from core.adaptive_market_learner import AdaptiveMarketLearner
 
 class Cerebro:
     def __init__(self):
@@ -84,6 +85,9 @@ class Cerebro:
         self.trailing = TrailingStop()
         self.break_even = BreakEven()
         self.database = Database()
+        self.adaptive_learner = AdaptiveMarketLearner(
+            self.database, self.config.get("aprendizado_ia", {})
+        )
         self.macro = MacroAnalisador()
 
         Status.mostrar("SISTEMA INICIALIZADO - PRONTO PARA OPERAR")
@@ -321,7 +325,7 @@ class Cerebro:
             return
 
         # 3. Análise Multi-Timeframe
-        candles = self.obter_candles(ativo, mt5.TIMEFRAME_M1, 100)
+        candles = self.obter_candles(ativo, mt5.TIMEFRAME_M1, 101)
         candles_m5 = self.obter_candles(ativo, mt5.TIMEFRAME_M5, 100)
         candles_m15 = self.obter_candles(ativo, mt5.TIMEFRAME_M15, 100)
 
@@ -330,18 +334,33 @@ class Cerebro:
                 Status.ia_diz(f"⚠️ [{ativo}] Aguardando dados do MT5 (Market Watch)...")
             return
 
+        # O último candle ainda está em formação; cérebro e backtest usam
+        # a mesma janela de 100 candles fechados para aprender e parametrizar risco.
+        candles_fechados = candles.iloc[:-1].copy() if len(candles) > 1 else candles.copy()
         vies_macro = self.macro.obter_vies_macro(ativo)
-        regime_nome = self.regime_ia.detectar_regime(candles)
+        regime_nome = self.regime_ia.detectar_regime(candles_fechados)
         regime_config = self.regime_ia.obter_config_por_regime(regime_nome)
 
-        if regime_config.get("bloquear"):
-            Status.ia_diz(f"⚠️ BLOQUEIO: {regime_nome} detectado em {ativo}.")
-            return
+        # O regime permanece como contexto/telemetria; não é veto obrigatório
+        # para a IA descobrir padrões próprios de entrada.
 
         # 4. Indicadores Institucionais e Fluxo
+        # Ensemble antigo continua disponível para comparação/telemetria, mas
+        # não determina mais a entrada nem precisa concordar com regime/indicadores.
         ia_res = self.ia_modelo.predizer(candles)
-        prob = ia_res.get('prob', 0)
-        direcao = ia_res.get('voto_final', 'NEUTRO')
+        # O aplicativo não consulta nem classifica a conta MT5 (real/demo).
+        # A mesma inteligência e os mesmos critérios são usados em qualquer conta.
+        # "mt5" identifica somente a origem da execução, sem revelar o tipo de conta.
+        execution_mode = "mt5"
+        current_ai_config = self.carregar_config().get("aprendizado_ia", {})
+        self.adaptive_learner.auto_enabled = bool(current_ai_config.get("operar_automaticamente", False))
+        prob_minima = self.adaptive_learner.threshold * 100.0
+        # Nunca rotula previsões nem treina com candle ainda aberto.
+        learned = self.adaptive_learner.evaluate(
+            candles_fechados, ativo, execution_mode=execution_mode
+        )
+        prob = round(max(learned.get("prob_up", 0.5), learned.get("prob_down", 0.5)) * 100.0, 2)
+        direcao = learned.get("direction", "NEUTRO")
 
         # Atualiza estado para o Dashboard (Termômetros individuais por ativo)
         # Identifica o prefixo do ativo para salvar no dicionário de estados
@@ -352,7 +371,15 @@ class Cerebro:
 
         estado["ia_ativos"][prefixo] = {
             "prob": prob,
+            "prob_alta": round(learned.get("prob_up", 0.5) * 100.0, 2),
+            "prob_baixa": round(learned.get("prob_down", 0.5) * 100.0, 2),
             "sinal": direcao,
+            "amostras_aprendidas": learned.get("samples", 0),
+            "aprendizado_pronto": learned.get("ready", False),
+            "execucao_automatica": self.adaptive_learner.auto_enabled,
+            "modelo": learned.get("model_version", "v1"),
+            "horizonte_velas": learned.get("horizon", 5),
+            "metricas_aprendizado": learned.get("metrics", {}),
             "ultima_atualizacao": datetime.now().strftime("%H:%M:%S")
         }
 
@@ -400,6 +427,19 @@ class Cerebro:
             micro, self.risk_manager.permitido(), vies_macro, self.macro.calcular_poc_dia(ativo),
             preco_agora, vwap, imbalance, ativo, candles_m5, candles_m15, dados_noticias=dados_noticias
         )
+
+        # Os agentes legados seguem alimentando telemetria e gestão de posição,
+        # mas a direção de ENTRADA vem exclusivamente do aprendizado observado.
+        decisao = dict(decisao)
+        decisao.update({
+            "executar": bool(learned.get("execute", False) and permitido_res.get("permitido", False)),
+            "direcao": learned.get("direction", "NEUTRO"),
+            "score": round(max(learned.get("prob_up", 0.5), learned.get("prob_down", 0.5)), 4),
+            "prob": prob,
+            "setup": "GRB_ADAPTIVE_" + str(learned.get("model_version", "v1")),
+            "supervisor_motivo": learned.get("reason", "Sem vantagem estatística."),
+            "aprendizado": learned,
+        })
 
         # --- NOVO: PAINEL DE INTELIGÊNCIA (CONSOLE REPORT) ---
         score = decisao.get("score", 0)
@@ -454,15 +494,12 @@ class Cerebro:
         elif time.time() - info_ultimo < self.cooldown:
             return
 
-        prob_minima = 40 if regime_nome == "NORMAL" else 45 # Filtro base da IA
-
-        # --- GATILHO DE EXECUÇÃO (Prioridade ao Score se a IA estiver neutra) ---
-        deve_atirar = False
-        if decisao["executar"]:
-            if prob >= prob_minima:
-                deve_atirar = True
-            elif score >= 0.75: # Se o Score dos agentes for muito alto, ignora a dúvida da IA
-                deve_atirar = True
+        # A decisão estatística já foi tomada pelo mesmo núcleo adaptativo.
+        # Nenhum score externo pode forçar uma entrada contra o aprendizado.
+        deve_atirar = bool(
+            decisao.get("executar", False)
+            and decisao.get("direcao") in ("COMPRA", "VENDA")
+        )
 
         if deve_atirar:
             # --- IDENTIFICAÇÃO DO TIPO DE ATIVO PARA PARÂMETROS ---
@@ -483,7 +520,7 @@ class Cerebro:
                 "magic_number": self.magic_number
             })
 
-            atr = self.regime.calcular_atr(candles)
+            atr = self.regime.calcular_atr(candles_fechados)
             escala = self.risk_manager.obter_escala_banca()
 
             # --- CÁLCULO DE SL/TP POR TIPO DE ATIVO ---

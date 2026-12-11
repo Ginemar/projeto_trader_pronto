@@ -1,7 +1,13 @@
 {
     "ativos_disponiveis": {
-        "WIN": {"habilitado": true, "tipo": "AUTO_WIN"},
-        "EURUSD": {"habilitado": false, "tipo": "FOREX"}
+        "WIN": {
+            "habilitado": true,
+            "tipo": "AUTO_WIN"
+        },
+        "EURUSD": {
+            "habilitado": false,
+            "tipo": "FOREX"
+        }
     },
     "magic_number": 999111,
     "sistema_decisao": {
@@ -10,24 +16,24 @@
         "pesos_agentes": {
             "ia": 0.45,
             "macro": 0.15,
-            "contexto": 0.40
+            "contexto": 0.4
         }
     },
     "gestao_risco": {
         "usar_saldo_manual": true,
-        "saldo_manual": 2000.0,
-        "capital_por_contrato": 2000.0,
-        "meta_diaria_pct": 5.0,
-        "max_drawdown_diario_pct": 15.0,
+        "saldo_manual": 2000,
+        "capital_por_contrato": 2000,
+        "meta_diaria_pct": 5,
+        "max_drawdown_diario_pct": 15,
         "bloquear_conta_real": false,
         "max_losses_seguidos": 2
     },
     "parametros_ativos": {
         "WIN": {
-            "sl_atr_mult": 4.0,
-            "tp_atr_mult": 50.0,
+            "sl_atr_mult": 4,
+            "tp_atr_mult": 50,
             "min_sl": 300,
-            "max_lote": 10.0,
+            "max_lote": 10,
             "be_gatilho": 150,
             "be_offset": 10,
             "trail_inicio": 400,
@@ -36,11 +42,25 @@
         "FOREX": {
             "sl_pips": 15,
             "tp_pips": 45,
-            "max_spread_pips": 2.0,
+            "max_spread_pips": 2,
             "max_lote": 0.1,
             "trail_inicio_pips": 15,
             "trail_dist_pips": 10
         }
     },
-    "catalisador_inicial": 0.95
+    "catalisador_inicial": 0.95,
+    "aprendizado_ia": {
+        "horizonte_velas": 5,
+        "min_amostras": 80,
+        "probabilidade_minima": 0.6,
+        "taxa_aprendizado": 0.025,
+        "regularizacao_l2": 0.0005,
+        "operar_automaticamente": true,
+        "custos_simulacao": {
+            "slippage_pontos": 5,
+            "corretagem_por_contrato": 0,
+            "valor_por_ponto": 0.2
+        },
+        "movimento_minimo_pontos": 10
+    }
 }
