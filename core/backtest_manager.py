@@ -17,6 +17,7 @@ class BacktestManager:
         self.progress = 0
         self.results = []
         self.equity_curve = [1000]
+        self.initial_balance = 1000.0
         self.current_prob = 0
         self.current_date = ""
         self.regime_ia = RegimeClassifier()
@@ -65,6 +66,8 @@ class BacktestManager:
             if risk_config.get("usar_saldo_manual", True) else 1000.0
         )
         saldo = initial_balance
+        self.initial_balance = initial_balance
+        self.equity_curve = [initial_balance]
         daily_loss_limit = initial_balance * float(risk_config.get("max_drawdown_diario_pct", 15.0)) / 100.0
         daily_profit_target = initial_balance * float(risk_config.get("meta_diaria_pct", 5.0)) / 100.0
         max_trades_day = int(config.get("sistema_decisao", {}).get("max_trades_dia_por_ativo", 10))
