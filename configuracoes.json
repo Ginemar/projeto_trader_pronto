@@ -55,7 +55,7 @@
         "probabilidade_minima": 0.6,
         "taxa_aprendizado": 0.025,
         "regularizacao_l2": 0.0005,
-        "operar_automaticamente": false,
+        "operar_automaticamente": true,
         "custos_simulacao": {
             "slippage_pontos": 5,
             "corretagem_por_contrato": 0,
