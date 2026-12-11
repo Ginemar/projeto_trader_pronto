@@ -208,7 +208,15 @@ class AdaptiveMarketLearner:
         predictions: Dict[int, Dict[str, Any]] = {}
         pending = {}
         for i in range(max(25, start), len(df)):
-            # Primeiro prevê o candle atual sem conhecer seu fechamento futuro.
+            # No fechamento de i, o resultado da previsão i-horizon já é conhecido.
+            # Atualiza primeiro com esse resultado e só depois prevê o próximo movimento.
+            old_index = i - self.horizon
+            if old_index in pending:
+                old_features, old_close = pending.pop(old_index)
+                movement = float(df.iloc[i]["close"]) - old_close
+                if abs(movement) >= self.min_move_points:
+                    self._update(old_features, int(movement > 0))
+
             features = self.extract_features(df.iloc[:i + 1])
             if features is None:
                 continue
@@ -219,13 +227,5 @@ class AdaptiveMarketLearner:
                 "samples": self.samples, "ready": self.samples >= self.min_samples,
                 "direction": direction,
             }
-            pending[i] = (features, float(df.iloc[i]["close"]), p_up)
-
-            # Só agora o fechamento do candle i pode resolver a previsão i-horizon.
-            old_index = i - self.horizon
-            if old_index in pending:
-                old_features, old_close, old_probability = pending.pop(old_index)
-                movement = float(df.iloc[i]["close"]) - old_close
-                if abs(movement) >= self.min_move_points:
-                    self._update(old_features, int(movement > 0))
+            pending[i] = (features, float(df.iloc[i]["close"]))
         return predictions
