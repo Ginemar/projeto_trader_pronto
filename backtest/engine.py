@@ -6,8 +6,6 @@ from core.liquidez import Liquidez
 from core.confluencia import MotorConfluencia
 from core.filtro_horario import FiltroHorario
 from core.indicadores_institucionais import IndicadoresInstitucionais
-from agentes.agente_mercado import AgenteMercado
-from agentes.agente_contexto import AgenteContexto
 from core.adaptive_market_learner import AdaptiveMarketLearner
 import json
 import os
@@ -142,15 +140,6 @@ class BacktestEngine:
                 self.resultados.append(resultado)
                 ultima_execucao = i
                 trades_hoje += 1
-
-            # Monitoramento de Oportunidades Perdidas (Agente Catalisador)
-            decisao_log = decisao.copy()
-            decisao_log["ia_prob"] = ia_res.get('prob', 0)
-            self.orquestrador.agente_catalisador.monitorar_oportunidades_perdidas(
-                self.ativo, df_slice, False, decisao_log,
-                tempo_agora=data_candle.timestamp(),
-                regime=regime.get("regime", "NORMAL")
-            )
 
         return self.resultados
 
