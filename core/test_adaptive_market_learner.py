@@ -1,9 +1,17 @@
+import importlib.util
 import unittest
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from core.adaptive_market_learner import AdaptiveMarketLearner
+_module_spec = importlib.util.spec_from_file_location(
+    "grb_adaptive_market_learner",
+    Path(__file__).with_name("adaptive_market_learner.py"),
+)
+_module = importlib.util.module_from_spec(_module_spec)
+_module_spec.loader.exec_module(_module)
+AdaptiveMarketLearner = _module.AdaptiveMarketLearner
 
 
 def make_candles(size=140):
