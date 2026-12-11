@@ -58,7 +58,8 @@
         "operar_automaticamente": false,
         "custos_simulacao": {
             "slippage_pontos": 5,
-            "corretagem_por_contrato": 0
+            "corretagem_por_contrato": 0,
+            "valor_por_ponto": 0.2
         },
         "movimento_minimo_pontos": 10
     }
