@@ -7,8 +7,6 @@ import os
 import json
 import sys
 
-from machine_learning.modelo_ia import TradingIA
-from core.orquestrador import OrquestradorGlobal
 from core.ativos import ContratoManager
 from machine_learning.regime_classifier import RegimeClassifier
 from core.adaptive_market_learner import AdaptiveMarketLearner
@@ -22,8 +20,6 @@ class BacktestManager:
         self.equity_curve = [1000]
         self.current_prob = 0
         self.current_date = ""
-        self.ia = None
-        self.orquestrador = None
         self.regime_ia = RegimeClassifier()
         self.regime_estatistico = RegimeMercado()
 
@@ -36,8 +32,6 @@ class BacktestManager:
 
     def executar_simulacao(self, ativo_nome, inicio_str=None, fim_str=None, aleatorio=False):
         if not mt5.initialize(): return {"error": "MT5 não iniciado"}
-        if self.ia is None: self.ia = TradingIA()
-        if self.orquestrador is None: self.orquestrador = OrquestradorGlobal()
 
         config = self._carregar_config()
         self.is_running = True
