@@ -59,6 +59,7 @@
         "custos_simulacao": {
             "slippage_pontos": 5,
             "corretagem_por_contrato": 0
-        }
+        },
+        "movimento_minimo_pontos": 10
     }
 }
