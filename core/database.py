@@ -204,7 +204,7 @@ class Database:
                 UPDATE market_predictions
                 SET resolved = 1, future_close = ?, label = ?, brier = ?, log_loss = ?
                 WHERE id = ? AND resolved = 0
-            """, (future_close, int(label), brier, log_loss, prediction_id))
+            """, (future_close, int(label) if label is not None else None, brier, log_loss, prediction_id))
             self.conexao.commit()
 
     def salvar_estado_aprendizado(self, state_key, state_json):
